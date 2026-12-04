@@ -165,6 +165,19 @@ public class FileTruststoreProviderFactoryTest {
     }
 
     @Test
+    public void testMlDsaRootCertificatesAreTrustedRoots() throws Exception {
+        URL pem = getClass().getResource("/truststores-ml-dsa/roots.pem");
+        TruststoreBuilder.setSystemTruststore(new String[] { new File(pem.toURI()).getAbsolutePath() }, false,
+                temporaryFolder.getRoot().getAbsolutePath());
+        FileTruststoreProviderFactory factory = new FileTruststoreProviderFactory();
+        factory.init(rootScope(Map.of()));
+
+        TruststoreProvider provider = factory.create(null);
+
+        assertThat(provider.getRootCertificates().size(), equalTo(3));
+    }
+
+    @Test
     public void testLoadPemHttpsTruststoreUsesPreferredTruststoreType() throws Exception {
         CryptoIntegration.setProvider(new DefaultCryptoProvider() {
             @Override
