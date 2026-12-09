@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
@@ -213,6 +214,69 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
         // manage-clients: should get the real secret
         OIDCClientRepresentation manageRep = (OIDCClientRepresentation) getClientsApi(manageClientsAdminClient).client(testClientId).getClient();
         assertThat(manageRep.getAuth().getSecret(), is("test-secret"));
+    }
+
+    /**
+     * GET /clients/{client} and GET /clients - service account roles are filtered by per-role view permission,
+     * consistent with the v1 role-mapping endpoints.
+     */
+    @Test
+    public void serviceAccountRolesFilteredByRoleViewPermission() {
+        String clientId = "sa-roles-visibility";
+        OIDCClientRepresentation rep = createClientRep(clientId);
+        rep.setLoginFlows(Set.of(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+        var auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod("client-secret");
+        auth.setSecret("test-sa-secret");
+        rep.setAuth(auth);
+        rep.setServiceAccountRoles(Set.of("offline_access"));
+        try (var response = getClientsApi(realmAdminAdminClient).createClient(rep)) {
+            assertThat(response.getStatus(), is(201));
+        }
+
+        // realm-admin can view the realm role
+        OIDCClientRepresentation adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
+        assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder("offline_access"));
+
+        // view-clients can view the client, but cannot view realm roles
+        OIDCClientRepresentation viewOnly = (OIDCClientRepresentation) getClientApi(viewClientsAdminClient, getRealmName(), clientId).getClient();
+        assertThat(viewOnly.getServiceAccountRoles(), is(empty()));
+
+        try (var response = getClientsApi(viewClientsAdminClient).getClients()) {
+            OIDCClientRepresentation listed = response.toList().stream()
+                    .filter(r -> clientId.equals(r.getClientId()))
+                    .map(r -> (OIDCClientRepresentation) r)
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError(clientId + " not found in list"));
+            assertThat(listed.getServiceAccountRoles(), is(empty()));
+        }
+
+        // manage-clients cannot view the realm role either: the response is filtered, and a patch that does not
+        // touch the roles must leave the hidden role mapping in place
+        // any other change to the roles is rejected, since the admin cannot see the complete set
+        OIDCClientRepresentation rolePatch = new OIDCClientRepresentation();
+        rolePatch.setServiceAccountRoles(Set.of("uma_authorization"));
+        assertThrows(ForbiddenException.class, () -> getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(rolePatch))));
+        rolePatch.setServiceAccountRoles(Set.of("offline_access"));
+        assertThrows(ForbiddenException.class, () -> getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(rolePatch))));
+        assertThat(((OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient()).getServiceAccountRoles(),
+                containsInAnyOrder("offline_access"));
+
+        OIDCClientRepresentation patch = new OIDCClientRepresentation();
+        patch.setDescription("patched by manage-clients");
+        try {
+            OIDCClientRepresentation patched = (OIDCClientRepresentation) getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                    .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch)));
+            assertThat(patched.getServiceAccountRoles(), is(empty()));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+
+        adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
+        assertThat(adminView.getDescription(), is("patched by manage-clients"));
+        assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder("offline_access"));
     }
 
     /**
