@@ -280,6 +280,59 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
     }
 
     /**
+     * PATCH /clients/{client} - an FGAP admin may assign a service account role it is allowed to map, even though
+     * the service account also holds default-roles-{realm}, which that admin cannot view. The hidden mapping is kept.
+     */
+    @Test
+    public void fgapAdminCanAssignServiceAccountRoleWithHiddenDefaultRole() throws Exception {
+        String clientId = "sa-fgap-hidden-default-role";
+        String defaultRoles = "default-roles-" + getRealmName();
+        OIDCClientRepresentation rep = createClientRep(clientId, "cr1");
+        rep.setLoginFlows(Set.of(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+        var auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod("client-secret");
+        auth.setSecret("test-sa-secret");
+        rep.setAuth(auth);
+        // every new service account is granted the realm default role; keep it, as a client created through v1 does
+        rep.setServiceAccountRoles(Set.of(defaultRoles));
+        try (var response = getClientsApi(realmAdminAdminClient).createClient(rep)) {
+            assertThat(response.getStatus(), is(201));
+        }
+
+        // fgap-user may view and manage the client and map its roles, and may map roles of users
+        createFgapPermissionForClient(clientId, FGAP_USER_ID, AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MAP_ROLES);
+        ClientResource adminPermissionClient = AdminApiUtil.findClientByClientId(testRealm.admin(), Constants.ADMIN_PERMISSIONS_CLIENT_ID);
+        UserPolicyRepresentation userPolicy = new UserPolicyRepresentation();
+        userPolicy.setName("fgap-user-policy-map-roles");
+        userPolicy.setUsers(Set.of(FGAP_USER_ID));
+        String userPolicyId;
+        try (var response = adminPermissionClient.authorization().policies().user().create(userPolicy)) {
+            assertThat(response.getStatus(), is(201));
+            userPolicyId = response.readEntity(UserPolicyRepresentation.class).getId();
+        }
+        ScopePermissionRepresentation mapRoles = new ScopePermissionRepresentation();
+        mapRoles.setName("fgap-permission-users-map-roles");
+        mapRoles.setResourceType(AdminPermissionsSchema.USERS_RESOURCE_TYPE);
+        mapRoles.setScopes(Set.of(AdminPermissionsSchema.MAP_ROLES));
+        mapRoles.setPolicies(Set.of(userPolicyId));
+        try (var response = adminPermissionClient.authorization().permissions().scope().create(mapRoles)) {
+            assertThat(response.getStatus(), is(201));
+        }
+
+        // fgap-user cannot view the default role
+        OIDCClientRepresentation fgapView = (OIDCClientRepresentation) getClientApi(fgapAdminClient, getRealmName(), clientId).getClient();
+        assertThat(fgapView.getServiceAccountRoles(), is(empty()));
+
+        // fgap-user may map cr1, so the change must succeed and must leave the hidden default role in place
+        OIDCClientRepresentation patch = new OIDCClientRepresentation();
+        patch.setServiceAccountRoles(Set.of("cr1"));
+        getClientApi(fgapAdminClient, getRealmName(), clientId).patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch)));
+
+        OIDCClientRepresentation adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
+        assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder(defaultRoles, "cr1"));
+    }
+
+    /**
      * GET /clients - client secret masking for view-only users.
      */
     @Test
