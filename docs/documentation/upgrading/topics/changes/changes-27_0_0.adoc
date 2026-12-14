@@ -8,6 +8,26 @@ In minor or patch releases, {project_name} will only introduce breaking changes 
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
 
+=== Container images are based on UBI 10
+// https://github.com/keycloak/keycloak/issues/55509
+
+The {project_name} server and operator container images are now based on Red Hat Universal Base Image (UBI) 10 instead of UBI 9.
+
+On AMD and Intel processors, the images require a CPU that supports at least the https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-architectures[x86-64-v3 microarchitecture level].
+A virtual machine needs a virtual CPU model that exposes this level.
+
+The instructions for custom images in link:{server_guide_base_link}/containers[Running {project_name} in a container] now use a UBI 10 build stage.
+If your Containerfile uses a UBI 9 build stage, change it to UBI 10.
+A UBI 9 build stage is not compatible with the new image.
+
+The default cryptographic policy of UBI 10 disables the TLS cipher suites that use RSA key exchange, whose names start with `TLS_RSA_WITH_`.
+A client or server that supports only these cipher suites can no longer connect.
+Certificates with RSA keys keep working.
+
+The images no longer contain the `tzdata` package, so mounting the `/etc/localtime` file of the host or using the `--tz` option of Podman no longer changes the time zone of {project_name}.
+{project_name} uses UTC by default.
+To change the time zone, set the `TZ` environment variable, for example `TZ=Europe/Prague`.
+
 === Policy-selected authentication flows enforce assurance for SSO
 
 This change affects realms with client policies that use the `auth-flow-enforcer` executor.
