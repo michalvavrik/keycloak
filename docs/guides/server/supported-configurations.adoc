@@ -25,7 +25,7 @@ This is currently OpenJDK {jdk_version_latest}.
 custom extensions. For more details on the container image, see <@links.server id="containers"/>.
 
 The container image is based on Red Hat Universal Base Image (UBI) 10.
-The host CPU must meet the https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-system_requirements_and_supported_architectures[minimum requirements of RHEL 10], which means at least x86-64-v3 on AMD and Intel processors.
+The host CPU must meet the https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-architectures[minimum requirements of RHEL 10], which means at least x86-64-v3 on AMD and Intel processors.
 
 == Runtime Platform
 
