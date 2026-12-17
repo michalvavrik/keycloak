@@ -3,11 +3,11 @@ set -x
 
 JAVA_VERSION=25
 
-rm -f /etc/system-fips
 dnf install -y "java-${JAVA_VERSION}-openjdk-devel"
-fips-mode-setup --enable --no-bootcfg
-fips-mode-setup --check | grep "FIPS mode is enabled."
-if [ $? -ne 0 ]; then
+# FIPS mode also needs the kernel FIPS flag, which the CI job sets with the .github/fake_fips module.
+update-crypto-policies --set FIPS
+if [ "$(update-crypto-policies --show)" != "FIPS" ] || [ "$(cat /proc/sys/crypto/fips_enabled)" != "1" ]; then
+  echo "FIPS mode is not enabled."
   exit 1
 fi
 STRICT_OPTIONS=""
