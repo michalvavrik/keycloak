@@ -24,7 +24,8 @@ fi
 echo "Tests: $TESTS"
 export JAVA_HOME="/etc/alternatives/java_sdk_${JAVA_VERSION}"
 # Keycloak only logs whether its JVM is in FIPS mode, and the tests do not check it.
-if ! "$JAVA_HOME/bin/java" -XshowSettings:security:providers -version 2>&1 | grep -q -E "Provider name: SunPKCS11(-NSS)?-FIPS$"; then
+if ! "$JAVA_HOME/bin/java" -XshowSettings:security:providers -version > /tmp/java-security-providers.txt 2>&1 || ! grep -q -E "Provider name: SunPKCS11(-NSS)?-FIPS$" /tmp/java-security-providers.txt; then
+  cat /tmp/java-security-providers.txt
   echo "Java is not in FIPS mode."
   exit 1
 fi

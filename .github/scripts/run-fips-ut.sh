@@ -10,7 +10,8 @@ if ! update-crypto-policies --set FIPS || [ "$(cat /proc/sys/crypto/fips_enabled
 fi
 export JAVA_HOME="/etc/alternatives/java_sdk_${JAVA_VERSION}"
 # -Dcom.redhat.fips=true makes Environment.isJavaInFipsMode() skip the provider check, so the tests alone do not detect a JVM that is not in FIPS mode.
-if ! "$JAVA_HOME/bin/java" -XshowSettings:security:providers -version 2>&1 | grep -q -E "Provider name: SunPKCS11(-NSS)?-FIPS$"; then
+if ! "$JAVA_HOME/bin/java" -XshowSettings:security:providers -version > /tmp/java-security-providers.txt 2>&1 || ! grep -q -E "Provider name: SunPKCS11(-NSS)?-FIPS$" /tmp/java-security-providers.txt; then
+  cat /tmp/java-security-providers.txt
   echo "Java is not in FIPS mode."
   exit 1
 fi
