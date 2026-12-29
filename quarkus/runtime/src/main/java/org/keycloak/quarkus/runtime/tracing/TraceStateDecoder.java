@@ -23,6 +23,12 @@ public final class TraceStateDecoder {
     private TraceStateDecoder() {
     }
 
+    /**
+     * Decodes a trace state header into a {@link TraceState} object.
+     *
+     * @throws IllegalArgumentException if {@code traceStateHeader} does not comply with the
+     *     specification
+     */
     public static TraceState decodeTraceState(String traceStateHeader) {
         TraceStateBuilder traceStateBuilder = TraceState.builder();
         int memberCount = 0;
